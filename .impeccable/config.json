@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "assets/css/style.css"
+        ],
+        "createdAt": "2026-12-01T00:56:31.055Z",
+        "reason": "Toast status border-left (ok=green, err=red) — standard notification pattern; icon + border reinforce each other, not a decorative tab"
+      }
+    ]
+  }
+}
