@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // CLI migration runner. Usage: php migrate.php
 // - Creates the seris_bms database if it does not exist (connects to "postgres" as admin).
 // - Applies every .sql file in migrations/ in filename order, once each (tracked in _migrations table).
@@ -15,12 +15,12 @@ try {
   $exists = $admin->query("SELECT 1 FROM pg_database WHERE datname = " . $admin->quote($d['name']))->fetchColumn();
   if (!$exists) {
     $admin->exec("CREATE DATABASE \"{$d['name']}\"");
-    echo "✓ Created database {$d['name']}\n";
+    echo "âœ“ Created database {$d['name']}\n";
   } else {
-    echo "• Database {$d['name']} already exists\n";
+    echo "â€¢ Database {$d['name']} already exists\n";
   }
 } catch (PDOException $ex) {
-  fwrite(STDERR, "✗ Could not connect to Postgres admin DB. Check config.php credentials.\n   {$ex->getMessage()}\n");
+  fwrite(STDERR, "âœ— Could not connect to Postgres admin DB. Check config.php credentials.\n   {$ex->getMessage()}\n");
   exit(1);
 }
 
@@ -43,22 +43,22 @@ $done = array_flip($done);
 $applied = 0;
 foreach ($files as $path) {
   $name = basename($path);
-  if (isset($done[$name])) { echo "• Skipping $name (already applied)\n"; continue; }
+  if (isset($done[$name])) { echo "â€¢ Skipping $name (already applied)\n"; continue; }
   $sql = file_get_contents($path);
   try {
     $pdo->beginTransaction();
     $pdo->exec($sql);
     $pdo->prepare("INSERT INTO _migrations (filename) VALUES (?)")->execute([$name]);
     $pdo->commit();
-    echo "✓ Applied $name\n";
+    echo "âœ“ Applied $name\n";
     $applied++;
   } catch (PDOException $ex) {
     $pdo->rollBack();
-    fwrite(STDERR, "✗ Migration $name failed:\n   {$ex->getMessage()}\n");
+    fwrite(STDERR, "âœ— Migration $name failed:\n   {$ex->getMessage()}\n");
     exit(1);
   }
 }
-if ($applied === 0) echo "• No new migrations to apply.\n";
+if ($applied === 0) echo "â€¢ No new migrations to apply.\n";
 
 // --- 4. Seed default admin user ----------------------------------------------
 $count = (int)$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
@@ -67,9 +67,10 @@ if ($count === 0) {
   $pdo->prepare("INSERT INTO users (username, password_hash, first_name, last_name, user_type)
                  VALUES (?, ?, ?, ?, ?)")
       ->execute(['admin', $hash, 'Taka', 'Admin', 'admin']);
-  echo "✓ Seeded default admin → username: admin, password: admin123\n";
+  echo "âœ“ Seeded default admin â†’ username: admin, password: admin123\n";
 } else {
-  echo "• Users table already has $count row(s); skipping seed.\n";
+  echo "â€¢ Users table already has $count row(s); skipping seed.\n";
 }
 
 echo "\nDone. Start the server with:\n   php -S localhost:9000 -t site\nand open http://127.0.0.1:9000/?page=login\n";
+

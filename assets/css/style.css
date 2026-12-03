@@ -470,7 +470,10 @@ body.sidebar-open .sidebar-backdrop { display: block; }
   background: var(--color-brand); color: var(--color-text-on-brand);
   display: inline-flex; align-items: center; justify-content: center;
   font-weight: 800; font-size: 18px; line-height: 1;
+  overflow: hidden;
 }
+.sidebar-brand-mark:has(img) { background: transparent; }
+.sidebar-brand-mark img { width: 100%; height: 100%; display: block; border-radius: var(--r-md); }
 .sidebar-brand-text { line-height: 1.15; }
 .sidebar-brand-name { font-weight: 800; font-size: 14px; color: var(--color-text-primary); }
 .sidebar-brand-sub  { font-size: 11px; color: var(--color-text-secondary); }
@@ -651,7 +654,10 @@ body.sidebar-open .sidebar-backdrop { display: block; }
   background: var(--color-brand); color: var(--color-text-on-brand);
   display: inline-flex; align-items: center; justify-content: center;
   font-weight: 800; font-size: 28px; line-height: 1;
+  overflow: hidden;
 }
+.auth-brand-mark:has(img) { background: transparent; box-shadow: 0 10px 24px -12px rgba(253,126,20,0.55); }
+.auth-brand-mark img { width: 100%; height: 100%; display: block; border-radius: var(--r-lg); }
 .auth-title { margin: 0; font-weight: 800; font-size: 22px; line-height: 1.25; letter-spacing: -0.3px; color: var(--color-text-primary); }
 .auth-title span { font-weight: 500; color: var(--color-text-secondary); font-size: 16px; }
 
@@ -685,9 +691,11 @@ body.sidebar-open .sidebar-backdrop { display: block; }
 }
 .btn-block { width: 100%; }
 .btn-outline {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-2);
   background: var(--color-bg-surface); color: var(--color-text-primary);
   border: 1px solid var(--color-border); border-radius: var(--r-md);
   height: 44px; padding: 0 var(--sp-5); font-weight: 700; font-size: 13px; cursor: pointer;
+  text-decoration: none; line-height: 1;
   transition: background .12s ease, border-color .12s ease;
 }
 .btn-outline:hover { background: var(--color-bg-muted); border-color: var(--color-border-strong); }
@@ -811,6 +819,8 @@ body.pos-updating .order { transition: opacity .08s ease; opacity: 0.6; pointer-
    ============================================================ */
 .page-head-row { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--sp-5); flex-wrap: wrap; }
 .page-head-actions { display: inline-flex; gap: var(--sp-4); align-items: center; }
+.report-actions { display: inline-flex; gap: var(--sp-4); align-items: flex-end; flex-wrap: wrap; }
+.report-actions .btn-outline { white-space: nowrap; }
 
 .inline-search {
   position: relative;
@@ -1167,7 +1177,10 @@ input[readonly], input[readonly]:focus {
   background: var(--color-bg-muted); border: 1px solid var(--color-border);
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--color-text-muted); font-size: 44px; font-weight: 800;
+  overflow: hidden; flex: 0 0 140px;
 }
+.user-account-photo.has-image { background: transparent; }
+.user-account-photo img { width: 100%; height: 100%; object-fit: cover; border-radius: var(--r-pill); }
 
 /* Highlight the currently-loaded row in the user list */
 .data-table tbody tr.row-active {
@@ -1291,6 +1304,21 @@ input[readonly], input[readonly]:focus {
 }
 .top-bar-fill { display: block; height: 100%; background: var(--color-brand); border-radius: var(--r-pill); transition: width .3s ease; }
 .top-aisle { margin: 0; font-size: 11px; color: var(--color-text-muted); }
+
+/* Sales line chart on Dashboard (Phase 14.4) */
+.sales-chart { width: 100%; height: auto; display: block; }
+
+/* Low-stock list on Dashboard */
+.low-stock-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.low-stock-item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--color-bg-muted); border: 1px solid var(--color-border);
+  border-radius: var(--r-md);
+}
+.low-stock-main { min-width: 0; }
+.low-stock-name { margin: 0; font-size: 13px; font-weight: 700; color: var(--color-text-primary); }
+.low-stock-sub  { margin: 2px 0 0; font-size: 11px; color: var(--color-text-muted); }
 
 /* ============================================================
    SETTINGS (Phase 11) — danger section + dark theme + density
@@ -1440,3 +1468,84 @@ html[data-theme="dark"] .data-table tbody tr:hover { background: #2E3547; }
 /* Give the body a slight orange edge while impersonating so nav header + sidebar stay visually distinct */
 body.is-impersonating .app-sidebar { border-right-color: var(--orange-600); }
 body.is-impersonating .app-nav     { border-bottom-color: var(--orange-600); }
+
+/* ============================================================
+   NAV AVATAR DROPDOWN (Phase 13.8)
+   ============================================================ */
+.nav-avatar-wrap { position: relative; }
+button.nav-avatar {
+  border: 1px solid var(--color-border);
+  background: var(--color-brand); color: var(--color-text-on-brand);
+  font: inherit; font-weight: 800; font-size: 13px;
+  width: 36px; height: 36px; border-radius: var(--r-pill);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: transform .12s ease;
+}
+button.nav-avatar:hover { transform: translateY(-1px); }
+.nav-avatar-menu {
+  position: absolute; right: 0; top: calc(100% + var(--sp-3));
+  min-width: 240px; z-index: 180;
+  background: var(--color-bg-surface); border: 1px solid var(--color-border);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-lg);
+  padding: var(--sp-3); display: flex; flex-direction: column; gap: 2px;
+}
+.nav-avatar-head {
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  border-bottom: 1px solid var(--color-border); margin-bottom: var(--sp-2);
+}
+.nav-avatar-name { margin: 0; font-size: 14px; font-weight: 700; color: var(--color-text-primary); }
+.nav-avatar-sub  { margin: 2px 0 0; font-size: 11px; color: var(--color-text-muted); letter-spacing: 0.03em; }
+.nav-avatar-item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4); background: transparent; border: none;
+  text-align: left; font: inherit; font-size: 13px; color: var(--color-text-secondary);
+  border-radius: var(--r-md); cursor: pointer; text-decoration: none;
+}
+.nav-avatar-item:hover { background: var(--color-brand-soft); color: var(--color-text-primary); }
+.nav-avatar-item .nav-kbd { font-size: 11px; opacity: .7; }
+.nav-avatar-sep { height: 1px; background: var(--color-border); margin: var(--sp-2) 0; }
+.nav-avatar-danger { color: #991b1b; }
+.nav-avatar-danger:hover { background: #FDECEC; color: #7F1D1D; }
+
+/* ============================================================
+   KEYBOARD SHORTCUTS LEGEND (Phase 13.10)
+   ============================================================ */
+.kbd-overlay {
+  position: fixed; inset: 0; z-index: 400;
+  background: rgba(10, 14, 22, 0.55);
+  display: flex; align-items: center; justify-content: center; padding: var(--sp-6);
+}
+.kbd-dialog {
+  background: var(--color-bg-surface); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-lg); max-width: 520px; width: 100%;
+  padding: var(--sp-6) var(--sp-7);
+}
+.kbd-dialog header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-5); }
+.kbd-dialog h2 { margin: 0; font-size: 18px; font-weight: 800; color: var(--color-text-primary); }
+.kbd-dialog header button {
+  border: none; background: transparent; font-size: 22px; line-height: 1;
+  color: var(--color-text-muted); cursor: pointer;
+}
+.kbd-dialog dl { display: grid; grid-template-columns: 110px 1fr; gap: var(--sp-3) var(--sp-5); margin: 0; }
+.kbd-dialog dt {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--color-bg-muted); border: 1px solid var(--color-border);
+  border-radius: var(--r-md); padding: 2px var(--sp-3);
+  font-size: 12px; font-weight: 800; font-family: ui-monospace, Menlo, Consolas, monospace;
+  color: var(--color-text-primary); justify-self: start;
+}
+.kbd-dialog dd { margin: 0; align-self: center; font-size: 13px; color: var(--color-text-secondary); }
+.kbd-foot { margin: var(--sp-5) 0 0; font-size: 12px; color: var(--color-text-muted); }
+
+/* ============================================================
+   DARK-MODE SWEEP (Phase 13.9) — focused fixes for recently-added UI
+   ============================================================ */
+[data-theme="dark"] .nav-avatar-danger { color: #fca5a5; }
+[data-theme="dark"] .nav-avatar-danger:hover { background: rgba(252,165,165,.1); color: #fecaca; }
+[data-theme="dark"] .low-stock-item { background: var(--color-bg-muted); }
+[data-theme="dark"] .kbd-dialog dt { background: var(--color-bg-muted); color: var(--color-text-primary); }
+[data-theme="dark"] .report-actions .btn-outline { background: transparent; }
+[data-theme="dark"] .sidebar-brand-mark img,
+[data-theme="dark"] .auth-brand-mark img { filter: brightness(1.05); }
+[data-theme="dark"] .user-account-photo.has-image { background: transparent; }
+[data-theme="dark"] .autosuggest-menu { background: var(--color-bg-surface); border-color: var(--color-border); }

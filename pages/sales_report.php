@@ -43,6 +43,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // --------------------------------------------------------------------------
 $q = trim((string)($_GET['q'] ?? ''));
 
+// CSV export honors the same ?q= filter so admins download what they're viewing.
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+  $sqlx = "SELECT p.name AS product_name, ti.quantity, ti.unit_price AS product_price,
+                  (ti.line_total * t.discount_rate)        AS discount_amount,
+                  (ti.line_total * (1 - t.discount_rate))  AS discounted_amount,
+                  t.discount_type, t.cash_given, t.change_due, t.sale_id, t.created_at
+             FROM transaction_items ti
+             JOIN transactions t ON t.id = ti.transaction_id
+             JOIN products     p ON p.id = ti.product_id";
+  if ($q !== '') { $sqlx .= " WHERE t.sale_id ILIKE ? ORDER BY t.id DESC, ti.id ASC"; $sx = db()->prepare($sqlx); $sx->execute(['%'.$q.'%']); }
+  else           { $sqlx .= " ORDER BY t.id DESC, ti.id ASC"; $sx = db()->query($sqlx); }
+  csv_download('yubee-sales-' . date('Ymd-Hi') . '.csv', $sx->fetchAll(), [
+    'sale_id'           => 'Sale ID',
+    'created_at'        => 'Timestamp',
+    'product_name'      => 'Product',
+    'quantity'          => 'Qty',
+    'product_price'     => 'Unit Price',
+    'discount_amount'   => 'Discount Amount',
+    'discounted_amount' => 'Discounted Amount',
+    'discount_type'     => 'Discount Option',
+    'cash_given'        => 'Cash Given',
+    'change_due'        => 'Change',
+  ]);
+}
+
 $sql = "SELECT
           p.name                                   AS product_name,
           ti.quantity                              AS quantity,
@@ -84,12 +109,15 @@ ob_start(); ?>
       <?= count($rows) ?> line item<?= count($rows) === 1 ? '' : 's' ?> across <?= $txCount ?> transaction<?= $txCount === 1 ? '' : 's' ?><?php if ($q !== ''): ?> · filtered by Sale ID “<strong><?= e($q) ?></strong>” <a href="index.php?page=sales_report" class="clear-filter">clear</a><?php endif; ?>
     </p>
   </div>
-  <form method="POST" action="index.php?page=sales_report" class="search-form">
-    <?= csrf_field() ?>
-    <label class="search-form-label" for="salesSearch">Sale Id No.</label>
-    <input id="salesSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="0001" autocomplete="off">
-    <button type="submit" class="btn red">SEARCH</button>
-  </form>
+  <div class="report-actions">
+    <form method="POST" action="index.php?page=sales_report" class="search-form">
+      <?= csrf_field() ?>
+      <label class="search-form-label" for="salesSearch">Sale Id No.</label>
+      <input id="salesSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="0001" autocomplete="off">
+      <button type="submit" class="btn red">SEARCH</button>
+    </form>
+    <a class="btn-outline" href="index.php?page=sales_report&amp;export=csv<?= $q !== '' ? '&amp;q=' . urlencode($q) : '' ?>" title="Download the current view as a CSV file">⤓ Export CSV</a>
+  </div>
 </div>
 
 <div class="data-table-wrap">
@@ -105,11 +133,12 @@ ob_start(); ?>
         <th class="num">Cash Given</th>
         <th class="num">Change</th>
         <th>Sale ID</th>
+        <th class="actions">Receipt</th>
       </tr>
     </thead>
     <tbody>
       <?php if (empty($rows)): ?>
-        <tr><td colspan="9" class="data-empty">
+        <tr><td colspan="10" class="data-empty">
           <?= $q !== '' ? "No sales match Sale ID “" . e($q) . "”." : "No saved transactions yet. Save a transaction from the POS Terminal to see it here." ?>
         </td></tr>
       <?php else: foreach ($rows as $r): ?>
@@ -123,6 +152,9 @@ ob_start(); ?>
           <td class="num"><?= peso($r['cash_given']) ?></td>
           <td class="num"><?= peso($r['change_due']) ?></td>
           <td class="mono"><?= e($r['sale_id']) ?></td>
+          <td class="actions">
+            <a class="btn-icon" target="_blank" href="index.php?page=receipt&sale_id=<?= urlencode($r['sale_id']) ?>" title="Open printable receipt">🧾</a>
+          </td>
         </tr>
       <?php endforeach; endif; ?>
     </tbody>

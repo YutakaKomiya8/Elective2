@@ -35,8 +35,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ob_start(); ?>
 <div class="auth-card">
   <div class="auth-brand">
-    <div class="auth-brand-mark">S</div>
-    <h1 class="auth-title">SE-RI'S Choice<br><span>Web Application</span></h1>
+    <div class="auth-brand-mark auth-brand-mark-logo">
+      <?php if (stripos(brand_name(), 'yubee') !== false): ?>
+        <img src="assets/img/yubee-logo.svg" alt="<?= e(brand_short()) ?> logo" width="56" height="56">
+      <?php else: ?>
+        <?= e(strtoupper(substr(brand_short(), 0, 1))) ?>
+      <?php endif; ?>
+    </div>
+    <h1 class="auth-title"><?= e(brand_short()) ?><br><span>Web Application</span></h1>
   </div>
 
   <form method="POST" novalidate class="auth-form">

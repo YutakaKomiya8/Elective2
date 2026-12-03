@@ -320,11 +320,73 @@
     });
   }
 
+  // --- Nav-header avatar dropdown ---
+  function initAvatarMenu() {
+    var btn  = document.getElementById('navAvatarBtn');
+    var menu = document.getElementById('navAvatarMenu');
+    if (!btn || !menu) return;
+    function close() { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); }
+    function open()  { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); }
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (menu.hidden) open(); else close();
+    });
+    document.addEventListener('click', function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) close();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !menu.hidden) close();
+    });
+  }
+
+  // --- Keyboard shortcuts legend (press "?" anywhere outside an input) ---
+  function initKbdShortcuts() {
+    var overlay = null;
+    function openLegend() {
+      if (overlay) return;
+      overlay = document.createElement('div');
+      overlay.className = 'kbd-overlay';
+      overlay.innerHTML = '<div class="kbd-dialog" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">' +
+        '<header><h2>Keyboard shortcuts</h2><button type="button" aria-label="Close">×</button></header>' +
+        '<dl>' +
+          '<dt>?</dt><dd>Open this shortcuts dialog</dd>' +
+          '<dt>/</dt><dd>Focus the global search bar</dd>' +
+          '<dt>Esc</dt><dd>Close dialogs, menus, and autosuggest</dd>' +
+          '<dt>Enter</dt><dd>In nav search: open full results page</dd>' +
+          '<dt>↑ / ↓</dt><dd>Move through search / autosuggest suggestions</dd>' +
+          '<dt>Ctrl / ⌘ + P</dt><dd>On a payslip page: print or save as PDF</dd>' +
+        '</dl>' +
+        '<p class="kbd-foot">Shortcuts are ignored while typing in form fields.</p>' +
+      '</div>';
+      document.body.appendChild(overlay);
+      function closeNow() { if (overlay) { overlay.remove(); overlay = null; } }
+      overlay.addEventListener('click', function (e) { if (e.target === overlay) closeNow(); });
+      overlay.querySelector('button').addEventListener('click', closeNow);
+      document.addEventListener('keydown', function esc(e) {
+        if (e.key === 'Escape') { closeNow(); document.removeEventListener('keydown', esc); }
+      });
+    }
+    document.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-kbd-shortcuts]');
+      if (t) { e.preventDefault(); openLegend(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.defaultPrevented) return;
+      var tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable) return;
+      if (e.key === '?') { e.preventDefault(); openLegend(); }
+      else if (e.key === '/') {
+        var gs = document.getElementById('globalSearch');
+        if (gs) { e.preventDefault(); gs.focus(); gs.select(); }
+      }
+    });
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () {
-      initToast(); initConfirm(); initSidebarToggle(); initAutoLogout(); initConfirmUnsaved(); initAutosuggest(); initGlobalSearch();
+      initToast(); initConfirm(); initSidebarToggle(); initAutoLogout(); initConfirmUnsaved(); initAutosuggest(); initGlobalSearch(); initAvatarMenu(); initKbdShortcuts();
     });
   } else {
-    initToast(); initConfirm(); initSidebarToggle(); initAutoLogout(); initConfirmUnsaved(); initAutosuggest(); initGlobalSearch();
+    initToast(); initConfirm(); initSidebarToggle(); initAutoLogout(); initConfirmUnsaved(); initAutosuggest(); initGlobalSearch(); initAvatarMenu(); initKbdShortcuts();
   }
 })();

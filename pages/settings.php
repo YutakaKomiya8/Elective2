@@ -9,11 +9,12 @@ $SETTING_KEYS = [
   'show_dummy_buttons', 'theme', 'brand_name', 'default_landing',
   'auto_logout_min', 'density', 'confirm_unsaved',
   'peso_format', 'currency_symbol', 'date_format',
+  'paydate_default', 'low_stock_threshold',
 ];
 $DEFAULTS = [
   'show_dummy_buttons' => '1',
   'theme'              => 'light',
-  'brand_name'         => "SE-RI'S Choice Enterprise",
+  'brand_name'         => "Yubee",
   'default_landing'    => 'dashboard',
   'auto_logout_min'    => '0',           // 0 = never
   'density'            => 'comfortable', // comfortable | compact
@@ -21,6 +22,8 @@ $DEFAULTS = [
   'peso_format'        => 'symbol_prefix',
   'currency_symbol'    => '₱',
   'date_format'        => 'Y-m-d',
+  'paydate_default'    => 'next_15',     // next_15 | next_eom | blank
+  'low_stock_threshold'=> '9',
 ];
 
 // --------------------------------------------------------------------------
@@ -267,6 +270,25 @@ ob_start(); ?>
           <option value="m/d/Y" <?= $cur['date_format']==='m/d/Y'?'selected':'' ?>>12/01/2026</option>
           <option value="F j, Y" <?= $cur['date_format']==='F j, Y'?'selected':'' ?>>December 1, 2026</option>
         </select>
+      </label>
+    </div>
+  </section>
+
+  <section class="form-section">
+    <h3 class="form-section-title">HR &amp; Inventory Defaults</h3>
+    <div class="form-grid form-grid-2">
+      <label class="field"><span class="field-label">Default paydate for new employees</span>
+        <select name="paydate_default">
+          <option value="blank"    <?= $cur['paydate_default']==='blank'?'selected':'' ?>>Leave blank</option>
+          <option value="next_15"  <?= $cur['paydate_default']==='next_15'?'selected':'' ?>>Next 15th of the month</option>
+          <option value="next_eom" <?= $cur['paydate_default']==='next_eom'?'selected':'' ?>>Next end-of-month</option>
+          <option value="today"    <?= $cur['paydate_default']==='today'?'selected':'' ?>>Today</option>
+        </select>
+        <span class="field-hint">Prefills the Paydate field on Employee Registration (new records only; edits keep the stored value).</span>
+      </label>
+      <label class="field"><span class="field-label">Low-stock threshold</span>
+        <input type="number" name="low_stock_threshold" min="0" max="999" value="<?= e((string)$cur['low_stock_threshold']) ?>">
+        <span class="field-hint">Products at or below this stock level appear on the Dashboard's Low Stock widget.</span>
       </label>
     </div>
   </section>

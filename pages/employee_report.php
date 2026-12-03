@@ -14,28 +14,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   csrf_check();
   $action = (string)($_POST['action'] ?? 'search');
 
-  if ($action === 'delete') {
+  if ($action === 'delete' || $action === 'archive' || $action === 'unarchive') {
     $id = (int)($_POST['id'] ?? 0);
     try {
-      $st = db()->prepare("SELECT employee_no, first_name, last_name FROM employees WHERE id = ?");
+      $st = db()->prepare("SELECT employee_no, first_name, last_name, archived FROM employees WHERE id = ?");
       $st->execute([$id]);
       $emp = $st->fetch();
       if (!$emp) { flash('err', 'Employee not found.'); redirect('index.php?page=employee_report'); }
 
-      // Protect against FK violation (payroll_records.employee_id references employees.id)
+      if ($action === 'unarchive') {
+        db()->prepare("UPDATE employees SET archived = FALSE, archived_at = NULL WHERE id = ?")->execute([$id]);
+        audit('UPDATE', 'employees', $emp['employee_no'], "Restored archived employee {$emp['first_name']} {$emp['last_name']}");
+        flash('ok', "Restored {$emp['first_name']} {$emp['last_name']}.");
+        redirect('index.php?page=employee_report' . (!empty($_GET['show']) ? '&show=' . urlencode($_GET['show']) : ''));
+      }
+
+      // Decide between hard-delete and soft-archive based on FK presence.
       $pc = db()->prepare("SELECT COUNT(*) FROM payroll_records WHERE employee_id = ?");
       $pc->execute([$id]);
       $payrollCount = (int)$pc->fetchColumn();
 
-      if ($payrollCount > 0) {
-        flash('err', "Can't delete '{$emp['first_name']} {$emp['last_name']}' — they have {$payrollCount} payroll record(s). Delete those from Payroll Report first.");
+      if ($action === 'archive' || $payrollCount > 0) {
+        db()->prepare("UPDATE employees SET archived = TRUE, archived_at = NOW() WHERE id = ?")->execute([$id]);
+        audit('UPDATE', 'employees', $emp['employee_no'],
+              "Archived employee {$emp['first_name']} {$emp['last_name']} ({$emp['employee_no']})" . ($payrollCount ? " · {$payrollCount} payroll record(s) preserved" : ''));
+        flash('ok', "Archived {$emp['first_name']} {$emp['last_name']}." . ($payrollCount ? " Payroll history kept intact." : ''));
       } else {
         db()->prepare("DELETE FROM employees WHERE id = ?")->execute([$id]);
         audit('DELETE', 'employees', $emp['employee_no'], "Deleted employee {$emp['first_name']} {$emp['last_name']} ({$emp['employee_no']})");
         flash('ok', "Employee {$emp['first_name']} {$emp['last_name']} deleted.");
       }
     } catch (Throwable $e) {
-      flash('err', 'Delete failed: ' . $e->getMessage());
+      flash('err', 'Operation failed: ' . $e->getMessage());
     }
     redirect('index.php?page=employee_report');
   }
@@ -59,25 +69,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // --------------------------------------------------------------------------
-// GET: fetch rows
+// GET: fetch rows (and optional CSV export)
 // --------------------------------------------------------------------------
 $q = trim((string)($_GET['q'] ?? ''));
+
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+  $sqlx = "SELECT employee_no, first_name, middle_name, last_name, suffix,
+                  date_of_birth, qualified_dep_status, civil_status,
+                  department, designation, employee_status, email, contact_no
+             FROM employees";
+  if ($q !== '') { $sqlx .= " WHERE employee_no ILIKE ? ORDER BY last_name, first_name"; $sx = db()->prepare($sqlx); $sx->execute(['%'.$q.'%']); }
+  else           { $sqlx .= " ORDER BY last_name, first_name"; $sx = db()->query($sqlx); }
+  csv_download('yubee-employees-' . date('Ymd-Hi') . '.csv', $sx->fetchAll(), [
+    'employee_no'          => 'Employee Number',
+    'first_name'           => 'First Name',
+    'middle_name'          => 'Middle Name',
+    'last_name'            => 'Last Name',
+    'suffix'               => 'Suffix',
+    'date_of_birth'        => 'Date of Birth',
+    'qualified_dep_status' => 'Qualified Dependents',
+    'civil_status'         => 'Civil Status',
+    'department'           => 'Department',
+    'designation'          => 'Designation',
+    'employee_status'      => 'Employee Status',
+    'email'                => 'Email',
+    'contact_no'           => 'Contact No.',
+  ]);
+}
+
+$show = (string)($_GET['show'] ?? 'active'); // active | archived | all
+if (!in_array($show, ['active','archived','all'], true)) $show = 'active';
 
 $sql = "SELECT
           id, employee_no, first_name, middle_name, last_name, suffix,
           date_of_birth, qualified_dep_status, civil_status,
-          department, designation, employee_status
+          department, designation, employee_status, archived
         FROM employees";
-if ($q !== '') {
-  $sql .= " WHERE employee_no ILIKE ?";
-  $sql .= " ORDER BY last_name, first_name";
-  $st = db()->prepare($sql);
-  $st->execute(['%' . $q . '%']);
-} else {
-  $sql .= " ORDER BY last_name, first_name";
-  $st = db()->query($sql);
-}
+$where = [];
+$args  = [];
+if ($show === 'active')   { $where[] = "archived = FALSE"; }
+if ($show === 'archived') { $where[] = "archived = TRUE"; }
+if ($q !== '')            { $where[] = "employee_no ILIKE ?"; $args[] = '%'.$q.'%'; }
+if ($where) $sql .= " WHERE " . implode(' AND ', $where);
+$sql .= " ORDER BY last_name, first_name";
+$st = db()->prepare($sql);
+$st->execute($args);
 $rows = $st->fetchAll();
+$archived_count = (int)db()->query("SELECT COUNT(*) FROM employees WHERE archived = TRUE")->fetchColumn();
 
 $fullname = function (array $r): string {
   $mi = $r['middle_name'] ? ' ' . mb_substr($r['middle_name'], 0, 1) . '.' : '';
@@ -98,15 +136,21 @@ ob_start(); ?>
     <p class="eyebrow-brand">Human Resources</p>
     <h1 class="page-h1">Company Employee's List</h1>
     <p class="page-sub">
-      <?= count($rows) ?> employee<?= count($rows) === 1 ? '' : 's' ?><?php if ($q !== ''): ?> · filtered by Employee No. “<strong><?= e($q) ?></strong>” <a href="index.php?page=employee_report" class="clear-filter">clear</a><?php endif; ?>
+      <?= count($rows) ?> <?= $show === 'archived' ? 'archived ' : ($show === 'all' ? '' : 'active ') ?>employee<?= count($rows) === 1 ? '' : 's' ?><?php if ($q !== ''): ?> · filtered by Employee No. “<strong><?= e($q) ?></strong>” <a href="index.php?page=employee_report" class="clear-filter">clear</a><?php endif; ?>
+      <?php if ($archived_count > 0): ?>
+        · <a href="index.php?page=employee_report&amp;show=<?= $show === 'archived' ? 'active' : 'archived' ?>" class="clear-filter"><?= $show === 'archived' ? '← back to active' : "view {$archived_count} archived" ?></a>
+      <?php endif; ?>
     </p>
   </div>
-  <form method="POST" action="index.php?page=employee_report" class="search-form">
-    <?= csrf_field() ?>
-    <label class="search-form-label" for="empSearch">Employee Number</label>
-    <input id="empSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="10001000" autocomplete="off">
-    <button type="submit" class="btn red">SEARCH</button>
-  </form>
+  <div class="report-actions">
+    <form method="POST" action="index.php?page=employee_report" class="search-form">
+      <?= csrf_field() ?>
+      <label class="search-form-label" for="empSearch">Employee Number</label>
+      <input id="empSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="10001000" autocomplete="off">
+      <button type="submit" class="btn red">SEARCH</button>
+    </form>
+    <a class="btn-outline" href="index.php?page=employee_report&amp;export=csv<?= $q !== '' ? '&amp;q=' . urlencode($q) : '' ?>" title="Download the current view as a CSV file">⤓ Export CSV</a>
+  </div>
 </div>
 
 <div class="data-table-wrap">
@@ -148,15 +192,35 @@ ob_start(); ?>
             <?php if ($s === ''): ?>—<?php else: ?><span class="badge <?= $klass ?>"><?= e($s) ?></span><?php endif; ?>
           </td>
           <td class="actions">
-            <a class="btn-icon" href="index.php?page=employee_register&edit=<?= (int)$r['id'] ?>" title="Edit this employee">✎</a>
-            <button type="button" class="btn-icon btn-icon-danger" title="Delete"
-                    data-confirm="Delete employee <?= e(trim($r['first_name'] . ' ' . $r['last_name'])) ?> (<?= e($r['employee_no']) ?>)? This cannot be undone."
-                    data-confirm-form="#form-del-emp-<?= (int)$r['id'] ?>">🗑</button>
-            <form id="form-del-emp-<?= (int)$r['id'] ?>" method="POST" action="index.php?page=employee_report" style="display:none">
-              <?= csrf_field() ?>
-              <input type="hidden" name="action" value="delete">
-              <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
-            </form>
+            <?php if (!empty($r['archived'])): ?>
+              <span class="badge badge-muted" title="Hidden from active lists">archived</span>
+              <button type="button" class="btn-icon" title="Restore to active list"
+                      data-confirm="Restore <?= e(trim($r['first_name'] . ' ' . $r['last_name'])) ?> (<?= e($r['employee_no']) ?>) to the active employee list?"
+                      data-confirm-form="#form-unarch-emp-<?= (int)$r['id'] ?>">↩</button>
+              <form id="form-unarch-emp-<?= (int)$r['id'] ?>" method="POST" action="index.php?page=employee_report" style="display:none">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="unarchive">
+                <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+              </form>
+            <?php else: ?>
+              <a class="btn-icon" href="index.php?page=employee_register&edit=<?= (int)$r['id'] ?>" title="Edit this employee">✎</a>
+              <button type="button" class="btn-icon" title="Archive (keeps payroll history)"
+                      data-confirm="Archive <?= e(trim($r['first_name'] . ' ' . $r['last_name'])) ?> (<?= e($r['employee_no']) ?>)? They will be hidden from active lists but payroll history is preserved."
+                      data-confirm-form="#form-arch-emp-<?= (int)$r['id'] ?>">📦</button>
+              <form id="form-arch-emp-<?= (int)$r['id'] ?>" method="POST" action="index.php?page=employee_report" style="display:none">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="archive">
+                <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+              </form>
+              <button type="button" class="btn-icon btn-icon-danger" title="Delete permanently (only possible with no payroll history)"
+                      data-confirm="Delete employee <?= e(trim($r['first_name'] . ' ' . $r['last_name'])) ?> (<?= e($r['employee_no']) ?>)? If they have payroll records they will be archived instead. This cannot be undone."
+                      data-confirm-form="#form-del-emp-<?= (int)$r['id'] ?>">🗑</button>
+              <form id="form-del-emp-<?= (int)$r['id'] ?>" method="POST" action="index.php?page=employee_report" style="display:none">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
+              </form>
+            <?php endif; ?>
           </td>
         </tr>
       <?php endforeach; endif; ?>

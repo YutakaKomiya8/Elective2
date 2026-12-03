@@ -52,6 +52,36 @@ function read_popbox(): ?string {
 }
 
 // ---------- Money + date formatting (settings-aware) ----------
+// ---------- CSV download ----------
+// Streams a CSV file to the browser and exits. $rows is an iterable of assoc arrays.
+// $headers lets you rename / order columns; omit to use the first row's keys.
+function csv_download(string $filename, iterable $rows, ?array $headers = null): void {
+  while (ob_get_level() > 0) ob_end_clean();
+  header('Content-Type: text/csv; charset=utf-8');
+  header('Content-Disposition: attachment; filename="' . addslashes($filename) . '"');
+  header('Pragma: no-cache');
+  $out = fopen('php://output', 'w');
+  // UTF-8 BOM so Excel renders accented characters correctly
+  fwrite($out, "\xEF\xBB\xBF");
+  $wroteHeader = false;
+  foreach ($rows as $r) {
+    if (!$wroteHeader) {
+      $keys = $headers ? array_keys($headers) : array_keys((array)$r);
+      $labels = $headers ? array_values($headers) : $keys;
+      fputcsv($out, $labels);
+      $wroteHeader = true;
+    }
+    $line = [];
+    foreach (($headers ? array_keys($headers) : array_keys((array)$r)) as $k) {
+      $line[] = (string)($r[$k] ?? '');
+    }
+    fputcsv($out, $line);
+  }
+  if (!$wroteHeader && $headers) fputcsv($out, array_values($headers));
+  fclose($out);
+  exit;
+}
+
 function peso($n): string {
   $amount = number_format((float)$n, 2, '.', ',');
   $symbol = (string)(get_setting('currency_symbol') ?: '₱');
@@ -144,10 +174,10 @@ function require_admin(): void {
 // ---------- Role-based access control (Phase 11.2) ----------
 function role_pages(): array {
   return [
-    'admin'      => ['dashboard','pos','products','sales_report','employee_register','employee_report','payroll','payroll_report','user_account','settings','audit_log','api_employees','api_search','logout','stop_impersonate','search'],
-    'cashier'    => ['dashboard','pos','sales_report','api_search','logout','stop_impersonate','search'],
+    'admin'      => ['dashboard','pos','products','sales_report','employee_register','employee_report','payroll','payroll_report','payroll_bulk','payslip','receipt','user_account','settings','audit_log','backup','role_access','api_employees','api_search','logout','stop_impersonate','search'],
+    'cashier'    => ['dashboard','pos','sales_report','receipt','api_search','logout','stop_impersonate','search'],
     'hr'         => ['dashboard','employee_register','employee_report','api_search','logout','stop_impersonate','search'],
-    'accountant' => ['dashboard','payroll','payroll_report','employee_report','api_search','logout','stop_impersonate','search'],
+    'accountant' => ['dashboard','payroll','payroll_report','payroll_bulk','payslip','employee_report','api_search','logout','stop_impersonate','search'],
   ];
 }
 function allowed_pages(): array {
@@ -224,11 +254,17 @@ function audit(string $action, string $table, $row_id, string $summary): void {
 }
 
 // ---------- Dummy data generators ----------
-function dummy_first_names(): array { return ['Juan','Maria','Jose','Ana','Pedro','Carla','Antonio','Rose','Luis','Ella','Rafael','Sofia','Marco','Isabella','Francisco','Mikaela','Danilo','Patricia','Rodel','Angelica']; }
-function dummy_last_names(): array { return ['Santos','Cruz','Reyes','Garcia','Mendoza','Fernandez','Ramos','Dela Cruz','Aquino','Torres','Castillo','Villanueva','Bautista','Rivera','Gonzales','Flores','Domingo','Tolentino','Padilla','Navarro']; }
-function dummy_departments(): array { return ['Computer Engineering','Accounting','Human Resources','Marketing','Operations','Internal Medicine','Electrical Engineering','Industrial Engineering']; }
-function dummy_designations(): array { return ['Chairperson','Faculty','Admin','Chief Operating Officer','Resident','Associate Professor','Department Head','Supervisor']; }
-function dummy_cavite_cities(): array { return ['Imus','Dasmariñas','Bacoor','Tagaytay','Silang','Kawit','Trece Martires','Cavite City']; }
+function dummy_first_names(): array { return ['Juan','Maria','Jose','Ana','Pedro','Carla','Antonio','Rose','Luis','Ella','Rafael','Sofia','Marco','Isabella','Francisco','Mikaela','Danilo','Patricia','Rodel','Angelica','Beatrice','Christian','Dominic','Erika','Faith','Gabriel','Hannah','Ivan','Joanna','Kevin','Lara','Miguel','Nicole','Oscar','Paula','Quennie','Ricardo','Sheila','Tomas','Via','Winston','Yuri','Zyra']; }
+function dummy_last_names(): array { return ['Santos','Cruz','Reyes','Garcia','Mendoza','Fernandez','Ramos','Dela Cruz','Aquino','Torres','Castillo','Villanueva','Bautista','Rivera','Gonzales','Flores','Domingo','Tolentino','Padilla','Navarro','Alonzo','Bernardo','Cabrera','Diaz','Enriquez','Francisco','Gutierrez','Hernandez','Ibarra','Javier','Lazaro','Macalalad','Natividad','Ocampo','Pascual','Quintos','Rosales','Salazar','Trinidad','Uy','Valencia','Yap','Zamora']; }
+function dummy_departments(): array { return ['Computer Engineering','Information Technology','Accounting','Finance','Human Resources','Marketing','Sales','Operations','Logistics','Internal Medicine','Pediatrics','Nursing','Electrical Engineering','Industrial Engineering','Civil Engineering','Architecture','Education','Research & Development','Customer Service','Procurement']; }
+function dummy_designations(): array { return ['Chairperson','Faculty','Admin','Chief Operating Officer','Resident','Associate Professor','Assistant Professor','Instructor','Department Head','Supervisor','Senior Officer','Officer','Analyst','Specialist','Coordinator','Associate','Manager','Director','Consultant','Intern']; }
+function dummy_cavite_cities(): array { return ['Imus','Dasmariñas','Bacoor','Tagaytay','Silang','Kawit','Trece Martires','Cavite City','General Trias','Tanza','Rosario','Noveleta','Carmona','Amadeo','Indang','Mendez','Naic','Ternate','Maragondon','Alfonso']; }
+function dummy_zip(): string { return str_pad((string)random_int(1000,9999), 4, '0', STR_PAD_LEFT); }
+function dummy_street(): string {
+  $types = ['St.','Ave.','Blvd.','Road','Lane','Drive'];
+  $names = ['Rizal','Mabini','Bonifacio','Aguinaldo','Burgos','Del Pilar','Quezon','Luna','Magsaysay','Jacinto','Santos','Gomez','Lopez','Reyes','Dela Rosa'];
+  return random_int(1, 999) . ' ' . $names[array_rand($names)] . ' ' . $types[array_rand($types)];
+}
 function dummy_pick(array $arr) { return $arr[array_rand($arr)]; }
 function dummy_phone(): string { return '+63 9' . random_int(10,99) . ' ' . str_pad((string)random_int(0,999),3,'0',STR_PAD_LEFT) . ' ' . str_pad((string)random_int(0,9999),4,'0',STR_PAD_LEFT); }
 function dummy_unique_employee_no(): string {

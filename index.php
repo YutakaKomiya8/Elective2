@@ -30,6 +30,17 @@ if ($page === 'stop_impersonate') {
   redirect('index.php?page=dashboard');
 }
 
+// --- Forced password change (Phase 14.3) ---
+// When admin resets a password, must_change_password is TRUE. Force the user
+// through a minimal change form before anything else. Logout and the change
+// itself stay reachable.
+if ($page !== 'logout' && !empty(current_user()['must_change_password'])) {
+  if (!($page === 'user_account' && ($_POST['action'] ?? '') === 'change_password')) {
+    require __DIR__ . '/auth/force_password.php';
+    exit;
+  }
+}
+
 // --- Role-based access guard ---
 if (!can_access($page)) {
   flash('err', 'You do not have access to that page.');
@@ -45,6 +56,11 @@ $routes = [
   'employee_report'     => __DIR__ . '/pages/employee_report.php',
   'payroll'             => __DIR__ . '/pages/payroll.php',
   'payroll_report'      => __DIR__ . '/pages/payroll_report.php',
+  'payslip'             => __DIR__ . '/pages/payslip.php',
+  'receipt'             => __DIR__ . '/pages/receipt.php',
+  'payroll_bulk'        => __DIR__ . '/pages/payroll_bulk.php',
+  'backup'              => __DIR__ . '/pages/backup.php',
+  'role_access'         => __DIR__ . '/pages/role_access.php',
   'user_account'        => __DIR__ . '/pages/user_account.php',
   'settings'            => __DIR__ . '/pages/settings.php',
   'audit_log'           => __DIR__ . '/pages/audit_log.php',

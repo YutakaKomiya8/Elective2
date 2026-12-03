@@ -97,6 +97,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     redirect('index.php?page=' . first_allowed_page());
   }
 
+  if ($action === 'reset_password') {
+    if (!is_admin()) { flash('err', 'Only admins can reset passwords.'); redirect('index.php?page=user_account'); }
+    $id = (int)($_POST['id'] ?? 0);
+    if ($id === $me_id) { flash('err', "Reset your own password from your account form, not from the list."); redirect('index.php?page=user_account'); }
+    $st = db()->prepare("SELECT id, username FROM users WHERE id = ?");
+    $st->execute([$id]);
+    $target = $st->fetch();
+    if (!$target) { flash('err', 'User not found.'); redirect('index.php?page=user_account'); }
+    $temp = 'Yubee' . random_int(1000, 9999);
+    $hash = password_hash($temp, PASSWORD_BCRYPT);
+    db()->prepare("UPDATE users SET password_hash = ?, must_change_password = TRUE WHERE id = ?")
+       ->execute([$hash, $id]);
+    audit('UPDATE', 'users', $target['username'], "Admin reset password for '{$target['username']}' (temp issued; must change at next login)");
+    flash('ok', "Temp password for '{$target['username']}': {$temp} — share it securely. The user will be forced to change it at next login.");
+    redirect('index.php?page=user_account');
+  }
+
+  if ($action === 'change_password') {
+    // User flow: force new password after must_change_password = TRUE
+    $me = current_user();
+    $np = (string)($_POST['new_password'] ?? '');
+    $cp = (string)($_POST['confirm_password'] ?? '');
+    if (strlen($np) < 6)     { flash('err', 'Password must be at least 6 characters.'); redirect('index.php?page=user_account'); }
+    if ($np !== $cp)          { flash('err', 'Password and confirmation do not match.'); redirect('index.php?page=user_account'); }
+    $hash = password_hash($np, PASSWORD_BCRYPT);
+    db()->prepare("UPDATE users SET password_hash = ?, must_change_password = FALSE WHERE id = ?")
+       ->execute([$hash, (int)$me['id']]);
+    audit('UPDATE', 'users', $me['username'], "User changed their password after admin-initiated reset.");
+    flash('ok', 'Password changed. You can continue using the app.');
+    redirect('index.php?page=dashboard');
+  }
+
   if ($action === 'new') {
     $_SESSION['user_account_draft'] = $fresh_draft('create');
     flash('ok', 'Creating a new user account. Fill in the fields and press Save.');
@@ -396,6 +428,17 @@ ob_start(); ?>
                         title="Log in as this user to see what they see">👁 Impersonate</button>
               </form>
             <?php endif; ?>
+            <?php if (is_admin() && (int)$u['id'] !== $me_id): ?>
+              <form id="form-reset-<?= (int)$u['id'] ?>" method="POST" action="index.php?page=user_account" style="display:inline-block">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="reset_password">
+                <input type="hidden" name="id" value="<?= (int)$u['id'] ?>">
+                <button type="button" class="btn-outline" style="height:30px; padding: 0 var(--sp-4); font-size: 12px;"
+                        data-confirm="Reset password for '<?= e($u['username']) ?>'? A temporary password will be generated and shown once — share it securely. The user will be forced to change it at next login."
+                        data-confirm-form="#form-reset-<?= (int)$u['id'] ?>"
+                        title="Generate a temporary password">🔑 Reset</button>
+              </form>
+            <?php endif; ?>
           </td>
         </tr>
       <?php endforeach; ?>
@@ -418,9 +461,24 @@ ob_start(); ?>
       <div class="auth-error" style="margin-bottom: var(--sp-5);"><?= e($errors['general']) ?></div>
     <?php endif; ?>
 
+    <?php
+      // Photo preview: when the draft is linked to an employee record, show that
+      // employee's uploaded photo. Falls back to the admin's initials.
+      $preview_photo = null;
+      if (!empty($d['employee_no'])) {
+        $ph = db()->prepare("SELECT photo_upload FROM employees WHERE employee_no = ? LIMIT 1");
+        $ph->execute([$d['employee_no']]);
+        $pp = $ph->fetchColumn();
+        if ($pp && is_string($pp)) $preview_photo = $pp;
+      }
+    ?>
     <div class="user-account-row">
-      <div class="user-account-photo" aria-hidden="true">
-        <span><?= e(strtoupper(substr($d['first_name'] ?: '?', 0, 1) . substr($d['last_name'] ?: '', 0, 1))) ?></span>
+      <div class="user-account-photo<?= $preview_photo ? ' has-image' : '' ?>" aria-hidden="true">
+        <?php if ($preview_photo): ?>
+          <img src="<?= e($preview_photo) ?>" alt="">
+        <?php else: ?>
+          <span><?= e(strtoupper(substr($d['first_name'] ?: '?', 0, 1) . substr($d['last_name'] ?: '', 0, 1))) ?></span>
+        <?php endif; ?>
       </div>
 
       <div class="user-account-fields">

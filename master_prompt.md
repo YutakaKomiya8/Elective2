@@ -977,6 +977,419 @@ UPDATE products SET stock = 100 WHERE stock = 0;   -- seed existing products
 
 ---
 
+## PHASE 13 — BRAND IDENTITY + REPORTING + POLISH
+
+Everything that landed after Phase 12. Each sub-section is independent and can be
+re-run in isolation. Items marked ★ were in-session changes without a dedicated
+phase number before this prompt was updated.
+
+### 13.1 ★ Yubee brand identity — hexagonal bee logo
+
+- New asset: `site/assets/img/yubee-logo.svg` — a pointy-top hexagon with an
+  amber→orange gradient fill, navy outline, and a stylized bee (yellow body, three
+  black stripes, two translucent wings, antennae with dot tips, two eyes).
+- Sidebar brand mark (`partials/sidebar.php`) renders the SVG via `<img>` when
+  `brand_name()` contains "yubee" (case-insensitive); falls back to the first
+  letter in `.sidebar-brand-mark` otherwise.
+- Login card brand mark (`auth/login.php`) does the same, and the login card
+  title reads from `brand_short()` instead of the hardcoded "SE-RI'S Choice" text.
+- Nav-header store picker (`partials/nav_header.php`) shows `brand_short()`
+  instead of "SE-RI'S Store".
+- CSS: `.sidebar-brand-mark:has(img)` and `.auth-brand-mark:has(img)` strip the
+  orange background when an `<img>` is present; the auth version gets a soft
+  orange drop-shadow for depth.
+
+### 13.2 ★ Payroll search prefills existing payroll record
+
+- In `pages/payroll.php`, when `action=search` finds an employee, the handler now
+  looks up the most recent `payroll_records` row for that employee (`ORDER BY
+  paydate DESC NULLS LAST, id DESC LIMIT 1`). If found: prefills every
+  income/deduction field, flips both Gross/Net summary tiles on, and sets
+  `editing_id` so the UPDATE button edits that row instead of creating a
+  duplicate. Toast reads "existing payroll record #N prefilled."
+- If no prior payroll exists the behavior is unchanged (blank fields, SAVE
+  creates a new record).
+- `$d = $fresh_draft()` is also called when the employee number is not found, so
+  stale income values from a prior load don't persist.
+
+### 13.3 Low-stock widget on Dashboard
+
+- `pages/dashboard.php` queries `products` where `stock <= low_stock_threshold`
+  (admin setting, default 9) limited to 6 rows, ordered by stock ASC.
+- New card `Low Stock` in the dash grid: badge per row (`stock-badge ok|low|out`
+  — reuses the Phase 12.12 POS palette). Header sub-line also shows a red
+  `N out of stock` chip when any product is at zero.
+- Empty-state copy: "All products above the low-stock threshold."
+
+### 13.4 Payroll autosuggest on Employee Number
+
+- The Employee Number input on `pages/payroll.php` gains `data-autosuggest=
+  "employees"` + `data-fill-targets="employee_no"` and an `.autosuggest-menu`
+  sibling. Reuses the existing `pages/api_employees.php` endpoint and
+  `initAutosuggest()` in `assets/js/app.js` — no new JS or endpoint needed.
+- The menu dims and tags archived employees are **excluded** from suggestions
+  (see 13.8). Picking a suggestion fills the search input; the admin then
+  presses SEARCH to actually load the employee.
+
+### 13.5 Photo preview on User Account
+
+- When the current draft on `pages/user_account.php` is linked to an employee
+  (`$d['employee_no']` non-empty), the page queries `employees.photo_upload` for
+  that number and renders it inside the circular photo placeholder.
+- CSS: `.user-account-photo` gets `overflow: hidden` and `flex: 0 0 140px`;
+  `.user-account-photo.has-image` strips the muted background and
+  `.user-account-photo img` fills the circle with `object-fit: cover`.
+- No new upload plumbing on User Account — this page just mirrors what HR
+  already uploaded on Employee Registration.
+
+### 13.6 Settings: Paydate default + Low-stock threshold
+
+- Two new keys added to `pages/settings.php`'s `$SETTING_KEYS` /
+  `$DEFAULTS` arrays and rendered in a new `HR & Inventory Defaults` section:
+  - `paydate_default`: `blank | today | next_15 | next_eom` (default `next_15`).
+    Prefills the Paydate field on Employee Registration for **new records
+    only** (edit mode keeps the stored value). Resolved in the GET branch of
+    `pages/employee_register.php` via `date('Y-m-15', strtotime(...))` /
+    `date('Y-m-t')`.
+  - `low_stock_threshold`: integer 0–999 (default `9`). Drives the Dashboard
+    widget query and the "X units or fewer" sub-line.
+- `brand_name` default in the `$DEFAULTS` map is now `"Yubee"` to match
+  `bootstrap.php`.
+
+### 13.7 CSV export on all four report pages
+
+- New helper `csv_download(string $filename, iterable $rows, ?array $headers =
+  null): void` in `bootstrap.php`. Streams `text/csv` with a UTF-8 BOM so Excel
+  renders accented names correctly, uses `fputcsv`, and `exit`s. Ignores active
+  output buffers so flash/layout partials don't pollute the download.
+- Each report page (`sales_report`, `employee_report`, `payroll_report`,
+  `audit_log`) handles `?export=csv` in its GET branch, re-running the current
+  filter query (ILIKE pattern honored) and handing rows to `csv_download()`.
+  Filenames: `yubee-sales-YYYYmmdd-HHMM.csv`, etc.
+- Each page's header strip is wrapped in a new `.report-actions` flex row that
+  holds the existing search form + an `⤓ Export CSV` outline button pointed at
+  the same page with `export=csv` and the current `q` query string.
+- CSV export is **not** logged to `report_queries` — only the search POST is.
+  Downloading never redirects.
+
+### 13.8 Soft-archive employees (replaces hard-delete when FK-blocked)
+
+- New migration `migrations/010_employee_archive.sql`:
+  ```sql
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS archived    BOOLEAN NOT NULL DEFAULT FALSE;
+  ALTER TABLE employees ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+  CREATE INDEX IF NOT EXISTS idx_employees_archived ON employees(archived);
+  ```
+- `pages/employee_report.php` handler extended:
+  - `action=delete` now auto-archives when `payroll_records` reference the row
+    (no more hard-refuse). If no FK references exist, it hard-deletes as before.
+  - `action=archive` is explicit soft-archive; `action=unarchive` restores.
+- List query gains a `show=active|archived|all` filter via `?show=`. The sub-head
+  shows a link to toggle between active/archived views when any archived rows
+  exist.
+- Actions column replaces the single trash button with:
+  - Active row: `✎ Edit · 📦 Archive · 🗑 Delete` (delete falls through to
+    archive when blocked by FKs).
+  - Archived row: `archived` badge + `↩ Restore` button only.
+- `pages/api_employees.php` filters out archived rows (`WHERE archived = FALSE`)
+  so the User Account picker and Payroll autosuggest never suggest archived
+  staff.
+- `pages/payroll.php` search explicitly rejects archived employees with a toast:
+  "Employee 'X' is archived. Restore them from Employee Report first to run new
+  payroll." Payroll history for archived employees remains visible on Payroll
+  Report and in each payslip.
+
+### 13.9 Printable payslip
+
+- New route `payslip` → `pages/payslip.php`, in both `admin` and `accountant`
+  role lists (`bootstrap.php::role_pages`).
+- URL: `?page=payslip&id=<payroll_id>` (Payroll Report's rows link to it from a
+  new 🧾 icon action; opens in a new tab).
+- Standalone HTML document (no sidebar / nav header / layout.php). Inline
+  print-friendly CSS with `@page { size: A4; margin: 14mm; }` and a `@media
+  print` block that hides the action bar.
+- Content: brand mark, payroll meta (id + paydate + generated timestamp),
+  employee block (name, employee_no, dept, designation, status, civil, deps,
+  address), income table (rate · hours · amount per component + Gross), two-up
+  deductions table + Total Deductions, three summary tiles (Gross / Deductions /
+  Net — Net in orange), signature lines (employee + authorized signatory), and a
+  footer with record id.
+- Loads with a 300ms-delayed `window.print()` so the admin can either print
+  immediately or cancel to just view.
+
+### 13.10 Nav-header avatar dropdown
+
+- `partials/nav_header.php` replaces the plain `<div class="nav-avatar">` with a
+  `<button>` toggling a `<div class="nav-avatar-menu" role="menu">`.
+- Menu content: header line (full name + "username · role"), `◉ My Account`
+  (visible to anyone with user_account access), `⚙ Settings` (admin only),
+  `⌨ Keyboard shortcuts` (opens the 13.11 legend), separator, `⇥ Log out` (red,
+  reuses the sidebar's `#form-logout` + confirm modal flow).
+- `initAvatarMenu()` added to `assets/js/app.js`: click toggles, outside click
+  closes, Esc closes, `aria-expanded` kept in sync.
+- CSS: `.nav-avatar-wrap`, `button.nav-avatar`, `.nav-avatar-menu`,
+  `.nav-avatar-head`, `.nav-avatar-item`, `.nav-avatar-sep`, `.nav-avatar-danger`
+  — all using design tokens.
+
+### 13.11 Keyboard shortcuts legend
+
+- `initKbdShortcuts()` in `assets/js/app.js` listens for `?` anywhere (outside
+  form fields / contentEditable) and opens a modal overlay listing:
+  - `?` open shortcuts
+  - `/` focus global search (`#globalSearch`)
+  - `Esc` close dialogs / menus / autosuggest
+  - `Enter` in nav search → full results page
+  - `↑ / ↓` navigate suggestions
+  - `Ctrl / ⌘ + P` print payslip
+- `[data-kbd-shortcuts]` elements (used by the avatar menu item) also open the
+  legend.
+- Dialog markup is created in JS; dismisses on backdrop click, close button, or
+  Esc.
+- CSS: `.kbd-overlay`, `.kbd-dialog`, `.kbd-dialog dl` (110px label column +
+  content column), `.kbd-foot`.
+
+### 13.12 Dark-mode sweep
+
+A focused pass against `[data-theme="dark"]` for the new Phase 13 UI:
+- `.nav-avatar-danger` uses lighter red text + translucent hover background.
+- `.low-stock-item` uses the muted background token.
+- `.kbd-dialog dt` key chip picks up the dark muted background.
+- `.report-actions .btn-outline` stays transparent on dark.
+- `.sidebar-brand-mark img` / `.auth-brand-mark img` get a mild `brightness
+  (1.05)` so the yellow bee stays legible against the dark card.
+- `.user-account-photo.has-image` and `.autosuggest-menu` background/border
+  pinned to dark surface tokens.
+
+### 13.13 Dummy-data pool expansion
+
+Pools in `bootstrap.php` roughly doubled:
+- First names: 20 → 40+ (adds `Beatrice`, `Christian`, `Dominic`, …, `Zyra`).
+- Last names: 20 → 40+ (adds `Alonzo`, `Bernardo`, …, `Zamora`).
+- Departments: 8 → 20 (adds IT, Finance, Sales, Logistics, Pediatrics, Nursing,
+  Civil Eng., Architecture, R&D, Procurement, …).
+- Designations: 8 → 20 (adds Assistant Professor, Instructor, Senior Officer,
+  Officer, Analyst, Specialist, Coordinator, Associate, Manager, Director,
+  Consultant, Intern).
+- Cavite cities: 8 → 20 (adds General Trias, Tanza, Rosario, Noveleta, Carmona,
+  Amadeo, Indang, Mendez, Naic, Ternate, Maragondon, Alfonso).
+- New helpers: `dummy_zip()` (4-digit string with leading zeros) and
+  `dummy_street()` (street number + Filipino surname/hero street name +
+  realistic type).
+- `pages/employee_register.php` dummy fill uses `dummy_street()` and
+  `dummy_zip()` instead of inline arrays; existing calls in `settings.php` and
+  `user_account.php` just pick from the expanded pools automatically.
+
+### 13.14 Done-when for Phase 13
+
+- Login card, sidebar, and nav-header store picker all show the Yubee
+  hexagonal-bee logo / brand name; changing `brand_name` in Settings to
+  something else flips every spot back to the letter fallback + the new name.
+- Searching an existing-payroll employee on `?page=payroll` fills income and
+  deduction fields and enables UPDATE; searching a new employee leaves them
+  blank; searching an archived employee shows the restore-required toast.
+- Dashboard shows a Low Stock card with at most 6 items at or below the
+  threshold, correctly colored, and the chip reads "N out of stock" when any
+  product is zero.
+- Typing ≥ 2 characters into the Payroll Employee Number input opens the shared
+  autosuggest dropdown with employee matches; picking one fills the input.
+- Loading a user_account row for an employee with an uploaded photo shows the
+  photo in the big circle.
+- Setting `paydate_default = next_15` and opening a fresh Employee Registration
+  prefills the Paydate field with the next 15th of the month; edit mode is
+  unaffected.
+- Each of the four report pages has an `⤓ Export CSV` button that downloads a
+  UTF-8 CSV of the current (filtered) view and does not navigate away.
+- Clicking 🧾 on a Payroll Report row opens `/?page=payslip&id=<id>` in a new
+  tab with the payslip rendered and the print dialog raised; `@media print`
+  hides the action bar.
+- Archiving an employee with payroll history keeps the employee in the archived
+  tab, out of the active list, out of the autosuggest, and blocks new payroll;
+  restoring reverses all of that. Deleting an employee with no payroll history
+  still hard-deletes.
+- Clicking the nav avatar opens a dropdown with My Account / Settings (admin
+  only) / Keyboard shortcuts / Logout.
+- Pressing `?` outside a form field opens the shortcuts dialog; `/` focuses the
+  nav search.
+- Toggling Settings → Theme to Dark leaves no obviously-broken region
+  (dropdown, low-stock card, kbd dialog, autosuggest, avatar menu, payslip).
+- Dummy-fill on Employee Registration and User Account pulls from the enlarged
+  pools; multiple fills produce visibly varied names, departments, cities, and
+  street addresses.
+
+---
+
+## PHASE 14 — OPERATIONS + SELF-SERVICE + GOVERNANCE
+
+Expands the daily workflow (POS receipts, bulk payroll), gives admins tools for
+user support and data governance (password reset, JSON backup/restore, role
+matrix), and makes the Dashboard more informative (7-day sales chart + birthday
+reminders). Everything stays within the locked stack: pure PHP, PDO, no
+JavaScript frameworks, no external HTTP calls.
+
+### 14.1 POS receipt (printable, admin + cashier)
+
+- New route `receipt` → `pages/receipt.php`. Opens in a new tab via the 🧾
+  icon on each Sales Report row; URL is `?page=receipt&sale_id=0001`.
+- Standalone HTML document (no sidebar / nav / layout). Mirrors the payslip
+  pattern from 13.9: inline monospace-forward CSS sized to a 72mm thermal
+  receipt (`@page { size: 72mm auto; margin: 0 }`), auto-raises
+  `window.print()` 300ms after load.
+- Content: brand short-name + aisle + timestamp · meta (Sale ID, Cashier,
+  Discount) · item rows (qty × name / unit price / line total) · totals
+  (Subtotal, Discount %, TOTAL in orange, Cash Given, Change) · thank-you
+  footer with timestamp.
+- Role access in `bootstrap.php::role_pages`: added to `admin` and `cashier`
+  rows. HR / Accountant cannot open receipts.
+
+### 14.2 Bulk Payroll Run (admin + accountant)
+
+- New sidebar item under Payroll → "Bulk Payroll Run" with icon `⇶`. Route
+  `payroll_bulk` → `pages/payroll_bulk.php`; added to the admin and accountant
+  rows of `role_pages()`.
+- Two-step flow stored in `$_SESSION['payroll_bulk']`:
+  1. **Setup**: Paydate (defaults to today) + baseline Rate / Hours / SSS /
+     PhilHealth / Pag-IBIG / Tax. Hit `Preview run →`.
+  2. **Preview**: One row per active (non-archived) employee, every field
+     pre-filled with the baseline numbers but editable per row. Checkbox per
+     row (default on) + a `Check all` master checkbox.
+- `✓ Commit run` opens the shared confirm modal; on confirm a single DB
+  transaction inserts one `payroll_records` row per checked employee. All-or-
+  nothing — any insert error rolls the whole batch back and nothing changes.
+- Writes one `audit_log` row at the batch level (`INSERT payroll_records bulk`)
+  with the paydate, saved count, and skipped count.
+- Flash on completion: "Bulk payroll complete · N record(s) saved · M skipped."
+  Redirects to Payroll Report.
+
+### 14.3 Admin-initiated password reset + forced change
+
+- Migration `migrations/011_users_must_change.sql`:
+  ```sql
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT FALSE;
+  ```
+- User Account list row gains a `🔑 Reset` outline button (admin only,
+  hidden on the admin's own row). Opens the shared confirm modal; on confirm
+  posts `action=reset_password&id=<n>`.
+- Handler in `pages/user_account.php`:
+  - Generates a temp password: `"Yubee" . random_int(1000,9999)` (e.g. `Yubee3417`).
+  - `bcrypt`s it, updates `users.password_hash`, sets
+    `must_change_password = TRUE`.
+  - Flashes the temp password **once** to the admin (so they can copy-paste it
+    to the user over Slack / email). Writes an audit row.
+- Forced change intercept in `index.php` (runs after `require_login()`, before
+  the role guard):
+  ```php
+  if ($page !== 'logout' && !empty(current_user()['must_change_password'])) {
+    if (!($page === 'user_account' && ($_POST['action'] ?? '') === 'change_password')) {
+      require __DIR__ . '/auth/force_password.php'; exit;
+    }
+  }
+  ```
+- New blocker page `auth/force_password.php`: Yubee-branded auth card ("Set a
+  new password · Required before continuing") with new / confirm inputs
+  (`minlength=6`, must match). Posts `action=change_password` back to
+  user_account.php which clears the flag and redirects to Dashboard.
+- Logout is always reachable from the blocker.
+
+### 14.4 Dashboard · Sales chart (last 7 days)
+
+- Pure inline SVG. No chart library, no JS. `pages/dashboard.php` runs one
+  query (`generate_series(0, 6)` joined against `transactions`) and draws:
+  - A soft orange gradient area under the line.
+  - A 2.5px orange polyline connecting 7 daypoints.
+  - Dotted horizontal gridlines (3 of them).
+  - A `<circle>` per day with a native SVG `<title>` tooltip ("Dec 2 — ₱4,320.00 (7 tx)").
+  - X-axis day labels ("Dec 1", "Dec 2", …).
+  - Y-axis label at the top showing the week's max day total.
+- Sub-header reads totals across the window: "₱N across X transaction(s)."
+- Empty state: "No sales in the last 7 days." when every day is zero.
+- CSS: one rule — `.sales-chart { width: 100%; height: auto; display: block; }`.
+  Colors reference design tokens (`var(--color-brand)`,
+  `var(--color-border)`, `var(--color-text-muted)`), so dark mode inherits.
+
+### 14.5 Dashboard · Birthday widget
+
+- Query: pulls up to 6 non-archived employees whose `date_of_birth` MMDD falls
+  anywhere in the next 7 days inclusive, using `generate_series(0, 6)` to
+  dodge year-boundary and Feb 29 edge-cases.
+- Renders as a card alongside Low Stock, reusing the `.low-stock-list` /
+  `.low-stock-item` markup so no new CSS is needed. Each row shows
+  "First Last · employee_no · Department" and a green badge with "Mon DD"
+  (localized short month).
+- Sub-header: "N employee(s) celebrating in the next 7 days."
+- Empty state: "No birthdays this week. Enjoy the quiet. 🎉"
+
+### 14.6 JSON backup & restore (admin only)
+
+- New sidebar item under Administration → "Backup & Restore" (icon `⇅`).
+  Route `backup` → `pages/backup.php`; added to admin's `role_pages()` row.
+- Covers nine tables in dependency order: `users`, `employees`, `products`,
+  `transactions`, `transaction_items`, `payroll_records`, `user_settings`,
+  `report_queries`, `audit_log`.
+- **Export**: `?page=backup&action=export` streams a single
+  `yubee-backup-YYYYmmdd-HHMM.json` file. Clears output buffers, sets
+  `application/json` + `Content-Disposition: attachment`, writes
+  `{meta: {generated_at, version, brand}, tables: {<name>: [rows]}}` with
+  `JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES`.
+- **Restore**: HTML form with `enctype="multipart/form-data"` + the shared
+  confirm modal. Handler validates the JSON shape, opens one DB transaction,
+  `TRUNCATE … RESTART IDENTITY CASCADE`s every table in reverse order, then
+  replays each row with a prepared `INSERT`. After each table it resets the
+  SERIAL id sequence via `setval(pg_get_serial_sequence(table, 'id'), MAX(id))`.
+- All-or-nothing: on any PDO exception the transaction rolls back and nothing
+  on disk or in the DB changes. Writes an audit entry either way.
+- Uploaded photos / product images on disk are not touched (only DB rows).
+
+### 14.7 Role access matrix (admin diagnostic)
+
+- New sidebar item under Administration → "Role Access" (icon `⎒`). Route
+  `role_access` → `pages/role_access.php`; added to admin's `role_pages()` row.
+- Read-only table: rows are every page key reached from any role (union of
+  `role_pages()`), columns are the four roles. Shows ✓ in green when the role
+  can access the page, — in muted gray otherwise.
+- Pulls its data **live** from `role_pages()`, so edits to that one function
+  are reflected on next page load with no further wiring. Includes a one-line
+  footer explaining that `bootstrap.php::role_pages` is the single source of
+  truth.
+
+### 14.8 Housekeeping
+
+- `index.php` route table extended with `receipt`, `payroll_bulk`, `backup`,
+  `role_access`.
+- `bootstrap.php::role_pages()` updated:
+  - `admin` gains `payroll_bulk`, `receipt`, `backup`, `role_access`.
+  - `cashier` gains `receipt`.
+  - `accountant` gains `payroll_bulk`.
+  - `hr` unchanged.
+- CLI migration runner: `php migrate.php` from the `site/` directory.
+
+### 14.9 Done-when for Phase 14
+
+- Each row of POS Sales Report has a 🧾 icon that opens
+  `?page=receipt&sale_id=X` in a new tab, auto-raises the print dialog, and
+  prints onto 72mm paper cleanly (no sidebar, no action bar, items + totals).
+- Bulk Payroll Run shows every active employee with baseline rates editable
+  per row; unchecking Juan and committing writes payroll records for everyone
+  else and skips him. Audit log shows the batch entry.
+- Admin clicks 🔑 Reset on another user's row; a toast reveals a temp
+  password like `Yubee3417`. Logging in as that user immediately hits the Set
+  New Password blocker — no sidebar, no nav, every other URL redirects back to
+  it until the password is changed; then Dashboard loads normally.
+- Dashboard shows a 7-day sales line chart with values, dots, and tooltips —
+  renders even when every day is zero (shows the empty state).
+- Dashboard birthdays card lists 0–6 employees with upcoming birthdays this
+  week, newest date first.
+- Admin exports `yubee-backup.json`, wipes everything via Settings → Danger
+  Zone reseed, then Restore uploads the file and all tables refill with the
+  exact pre-reseed row counts; sequences work (next INSERT doesn't collide on
+  id).
+- Role Access matrix shows ✓ / — for every page-role pair, driven only by
+  edits to `role_pages()`.
+- No non-admin user can reach Backup, Role Access, or the reset-password
+  button on another user's row (URL forgery is caught by `can_access()` and
+  the per-action admin check).
+
+---
+
 ## HOW TO PROMPT
 
 When you want to build a phase, say:
@@ -990,6 +1403,6 @@ I will then:
 4. Confirm the "Done when" checklist is satisfied.
 5. Ask if you want to continue to phase N+1.
 
-Phases must be built in order: **0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12**. Later phases depend on earlier ones (every page needs Phase 0; Payroll Report needs Payroll; Sales Report needs POS Terminal; the Audit Log + dummy-fill in Phase 11 instrument the handlers from Phases 1–8, so those must exist first; Phase 12 polish layers on top of every previous phase).
+Phases must be built in order: **0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12 → 13 → 14**. Later phases depend on earlier ones (every page needs Phase 0; Payroll Report needs Payroll; Sales Report needs POS Terminal; the Audit Log + dummy-fill in Phase 11 instrument the handlers from Phases 1–8, so those must exist first; Phase 12 polish layers on top of every previous phase; Phase 13 extends the reports, HR, and nav from Phases 3/5/6/7/8/11/12; Phase 14 extends POS, Payroll, Users, Dashboard, and adds admin governance tools).
 
 If a design question comes up that this prompt doesn't settle, I will pause and ask one focused question rather than invent the answer.

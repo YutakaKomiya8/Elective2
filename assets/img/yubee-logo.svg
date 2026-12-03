@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Yubee logo">
+  <defs>
+    <linearGradient id="yubeeHex" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD24A"/>
+      <stop offset="1" stop-color="#F5A623"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Hexagon frame (pointy-top) -->
+  <polygon points="32,2 60,17 60,47 32,62 4,47 4,17"
+           fill="url(#yubeeHex)" stroke="#1F2432" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- Wings -->
+  <ellipse cx="22" cy="24" rx="7" ry="5" fill="#FFFFFF" opacity="0.92" stroke="#1F2432" stroke-width="1.4"/>
+  <ellipse cx="42" cy="24" rx="7" ry="5" fill="#FFFFFF" opacity="0.92" stroke="#1F2432" stroke-width="1.4"/>
+
+  <!-- Antennae -->
+  <path d="M27 18 Q25 11 22 10" stroke="#1F2432" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <path d="M37 18 Q39 11 42 10" stroke="#1F2432" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <circle cx="22" cy="10" r="1.6" fill="#1F2432"/>
+  <circle cx="42" cy="10" r="1.6" fill="#1F2432"/>
+
+  <!-- Bee body -->
+  <ellipse cx="32" cy="36" rx="12" ry="14" fill="#FFD24A" stroke="#1F2432" stroke-width="2.2"/>
+
+  <!-- Stripes -->
+  <path d="M22 32 Q32 28 42 32" stroke="#1F2432" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M21 40 Q32 37 43 40" stroke="#1F2432" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M24 47 Q32 50 40 47" stroke="#1F2432" stroke-width="3" fill="none" stroke-linecap="round"/>
+
+  <!-- Eyes -->
+  <circle cx="28" cy="29.5" r="1.4" fill="#1F2432"/>
+  <circle cx="36" cy="29.5" r="1.4" fill="#1F2432"/>
+</svg>

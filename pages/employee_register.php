@@ -45,8 +45,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['edit'])) {
   }
   $_SESSION['employee_editing_id'] = $editingId;
 } elseif ($_SERVER['REQUEST_METHOD'] === 'GET') {
-  // Any non-edit GET clears the edit state
+  // Any non-edit GET clears the edit state and primes the paydate default for new records.
   unset($_SESSION['employee_editing_id']);
+  if ($form === null) {
+    $form = $BLANK;
+    $pd_pref = (string)get_setting('paydate_default', 'blank');
+    if ($pd_pref === 'today')        $form['paydate'] = date('Y-m-d');
+    elseif ($pd_pref === 'next_15')  $form['paydate'] = date('Y-m-15', strtotime((int)date('d') >= 15 ? 'first day of next month' : 'now'));
+    elseif ($pd_pref === 'next_eom') $form['paydate'] = date('Y-m-t');
+  }
 }
 $editingId = $editingId ?? ($_SESSION['employee_editing_id'] ?? null);
 
@@ -87,11 +94,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $form['email']            = strtolower(substr($fn, 0, 1) . $ln) . '@seri.ph';
     $form['social_media']     = dummy_pick(['Facebook','Instagram','LinkedIn','None']);
     $form['social_media_id']  = strtolower("$fn.$ln");
-    $form['address_line_1']   = random_int(100, 999) . ' ' . dummy_pick(['Rizal Ave','Mabini St','Bonifacio Blvd','Aguinaldo Hwy','Molina Rd']);
+    $form['address_line_1']   = dummy_street();
     $form['city_municipality']= dummy_pick(dummy_cavite_cities());
     $form['state_province']   = 'Cavite';
     $form['country']          = 'Philippines';
-    $form['zip_code']         = (string)random_int(4100, 4199);
+    $form['zip_code']         = dummy_zip();
     // Re-render the form with the generated values (no DB write yet)
     flash('ok', 'Filled with dummy data — press Save to persist.');
     // fall through to render

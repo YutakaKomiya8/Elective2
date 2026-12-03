@@ -24,6 +24,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $q    = trim((string)($_GET['q'] ?? ''));
+
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+  $sqlx = "SELECT a.created_at, a.action, a.table_name, a.row_id, a.summary,
+                  u.username AS actor, u.first_name, u.last_name
+             FROM audit_log a LEFT JOIN users u ON u.id = a.user_id";
+  if ($q !== '') { $sqlx .= " WHERE a.summary ILIKE ? OR a.table_name ILIKE ? OR upper(a.action) = upper(?) ORDER BY a.id DESC";
+                   $sx = db()->prepare($sqlx); $sx->execute(['%'.$q.'%','%'.$q.'%', $q]); }
+  else           { $sqlx .= " ORDER BY a.id DESC"; $sx = db()->query($sqlx); }
+  csv_download('yubee-audit-' . date('Ymd-Hi') . '.csv', $sx->fetchAll(), [
+    'created_at' => 'When',
+    'actor'      => 'Actor Username',
+    'first_name' => 'First Name',
+    'last_name'  => 'Last Name',
+    'action'     => 'Action',
+    'table_name' => 'Table',
+    'row_id'     => 'Row',
+    'summary'    => 'Summary',
+  ]);
+}
+
 $page = max(1, (int)($_GET['pg'] ?? 1));
 $per  = 50;
 $off  = ($page - 1) * $per;
@@ -57,12 +77,15 @@ ob_start(); ?>
       <?php if ($pages > 1): ?> · page <?= $page ?> of <?= $pages ?><?php endif; ?>
     </p>
   </div>
-  <form method="POST" action="index.php?page=audit_log" class="search-form">
-    <?= csrf_field() ?>
-    <label class="search-form-label" for="auditSearch">Filter</label>
-    <input id="auditSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="INSERT / products / Dota" autocomplete="off">
-    <button type="submit" class="btn red">SEARCH</button>
-  </form>
+  <div class="report-actions">
+    <form method="POST" action="index.php?page=audit_log" class="search-form">
+      <?= csrf_field() ?>
+      <label class="search-form-label" for="auditSearch">Filter</label>
+      <input id="auditSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="INSERT / products / Dota" autocomplete="off">
+      <button type="submit" class="btn red">SEARCH</button>
+    </form>
+    <a class="btn-outline" href="index.php?page=audit_log&amp;export=csv<?= $q !== '' ? '&amp;q=' . urlencode($q) : '' ?>" title="Download the current view as a CSV file">⤓ Export CSV</a>
+  </div>
 </div>
 
 <div class="data-table-wrap">

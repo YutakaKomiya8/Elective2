@@ -94,17 +94,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
       $st = db()->prepare("SELECT id, employee_no, first_name, middle_name, last_name, suffix,
                                   civil_status, qualified_dep_status, paydate, employee_status,
-                                  designation, department
+                                  designation, department, archived
                            FROM employees WHERE employee_no = ?");
       $st->execute([$en]);
       $emp = $st->fetch();
       if (!$emp) {
-        $d['employee'] = null;
+        $d = $fresh_draft();
         flash('err', "No employee found with number '{$en}'.");
+      } elseif (!empty($emp['archived'])) {
+        $d = $fresh_draft();
+        flash('err', "Employee '{$en}' is archived. Restore them from Employee Report first to run new payroll.");
       } else {
+        // Reset any stale draft values, then load this employee.
+        $d = $fresh_draft();
         $d['employee'] = $emp;
-        $d['editing_id'] = null; // search starts a new record (use ?edit= to edit)
-        flash('ok', "Loaded employee {$emp['first_name']} {$emp['last_name']}.");
+
+        // If a payroll record already exists for this employee, prefill the
+        // income / deduction fields from the most recent one and switch into
+        // edit mode so UPDATE targets that row.
+        $pr = db()->prepare("SELECT * FROM payroll_records
+                             WHERE employee_id = ?
+                             ORDER BY paydate DESC NULLS LAST, id DESC
+                             LIMIT 1");
+        $pr->execute([$emp['id']]);
+        $rec = $pr->fetch();
+        if ($rec) {
+          $d['editing_id'] = (int)$rec['id'];
+          foreach ($NUMERIC_KEYS as $k) $d[$k] = $rec[$k];
+          $d['show_gross'] = true;
+          $d['show_net']   = true;
+          flash('ok', "Loaded {$emp['first_name']} {$emp['last_name']} · existing payroll record #{$rec['id']} prefilled.");
+        } else {
+          flash('ok', "Loaded employee {$emp['first_name']} {$emp['last_name']}. No prior payroll — enter values and SAVE.");
+        }
       }
     }
   }
@@ -255,13 +277,22 @@ ob_start(); ?>
         <div class="payroll-emp-row">
           <div class="payroll-emp-photo" aria-hidden="true"><span>👤</span></div>
           <div class="emp-fields">
-            <label class="field">
+            <div class="field autosuggest">
               <span class="field-label">Employee Number</span>
-              <div class="input-with-btn">
-                <input type="text" name="employee_no" value="<?= e($emp['employee_no'] ?? '') ?>" placeholder="e.g. 10001000">
-                <button type="submit" name="action" value="search" class="btn red" formnovalidate>SEARCH</button>
+              <div class="autosuggest-wrap">
+                <div class="input-with-btn">
+                  <input type="text" name="employee_no" id="payroll-emp-picker"
+                         value="<?= e($emp['employee_no'] ?? '') ?>"
+                         placeholder="Type a name or employee no."
+                         autocomplete="off"
+                         data-autosuggest="employees"
+                         data-fill-targets="employee_no">
+                  <button type="submit" name="action" value="search" class="btn red" formnovalidate>SEARCH</button>
+                </div>
+                <div class="autosuggest-menu" id="payroll-emp-picker-menu" hidden></div>
               </div>
-            </label>
+              <span class="field-hint">Pick a suggestion and press SEARCH to load the employee. If a payroll record already exists, its income and deductions are prefilled.</span>
+            </div>
             <label class="field">
               <span class="field-label">Department</span>
               <input type="text" value="<?= e($emp['department'] ?? '') ?>" readonly>

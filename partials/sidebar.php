@@ -17,12 +17,15 @@ $NAV = [
   ]],
   ['section' => 'Payroll',          'items' => [
     ['key' => 'payroll',            'label' => 'Payroll',              'icon' => '₱'],
+    ['key' => 'payroll_bulk',       'label' => 'Bulk Payroll Run',     'icon' => '⇶'],
     ['key' => 'payroll_report',     'label' => 'Payroll Report',       'icon' => '☰'],
   ]],
   ['section' => 'Administration',   'items' => array_filter([
     ['key' => 'user_account',       'label' => 'User Account',         'icon' => '◉'],
-    is_admin() ? ['key' => 'settings',   'label' => 'Settings',   'icon' => '⚙'] : null,
-    is_admin() ? ['key' => 'audit_log',  'label' => 'Audit Log',  'icon' => '⎙'] : null,
+    is_admin() ? ['key' => 'settings',    'label' => 'Settings',           'icon' => '⚙'] : null,
+    is_admin() ? ['key' => 'role_access', 'label' => 'Role Access',        'icon' => '⎒'] : null,
+    is_admin() ? ['key' => 'audit_log',   'label' => 'Audit Log',          'icon' => '⎙'] : null,
+    is_admin() ? ['key' => 'backup',      'label' => 'Backup &amp; Restore','icon' => '⇅'] : null,
   ])],
   ['section' => 'Session',          'items' => [
     ['key' => 'logout',             'label' => 'Logout',               'icon' => '⇥'],
@@ -31,7 +34,13 @@ $NAV = [
 ?>
 <aside class="app-sidebar">
   <div class="sidebar-brand">
-    <div class="sidebar-brand-mark"><?= e(brand_initial()) ?></div>
+    <div class="sidebar-brand-mark">
+      <?php if (stripos(brand_name(), 'yubee') !== false): ?>
+        <img src="assets/img/yubee-logo.svg" alt="<?= e(brand_short()) ?> logo" width="36" height="36">
+      <?php else: ?>
+        <?= e(brand_initial()) ?>
+      <?php endif; ?>
+    </div>
     <div class="sidebar-brand-text">
       <div class="sidebar-brand-name"><?= e(brand_short()) ?></div>
       <div class="sidebar-brand-sub"><?= e(trim(preg_replace('/^' . preg_quote(brand_short(), '/') . '\s*/', '', brand_name())) ?: 'Business Suite') ?></div>

@@ -18,10 +18,11 @@ $st = db()->prepare("
     e.department, e.designation,
     EXISTS(SELECT 1 FROM users u WHERE u.employee_no = e.employee_no) AS has_account
   FROM employees e
-  WHERE e.employee_no ILIKE ?
-     OR e.first_name  ILIKE ?
-     OR e.last_name   ILIKE ?
-     OR (COALESCE(e.first_name,'') || ' ' || COALESCE(e.last_name,'')) ILIKE ?
+  WHERE e.archived = FALSE
+    AND (e.employee_no ILIKE ?
+      OR e.first_name  ILIKE ?
+      OR e.last_name   ILIKE ?
+      OR (COALESCE(e.first_name,'') || ' ' || COALESCE(e.last_name,'')) ILIKE ?)
   ORDER BY e.first_name, e.last_name
   LIMIT 10
 ");

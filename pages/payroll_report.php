@@ -59,9 +59,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // --------------------------------------------------------------------------
-// GET: fetch rows
+// GET: fetch rows (+ optional CSV export)
 // --------------------------------------------------------------------------
 $q = trim((string)($_GET['q'] ?? ''));
+
+if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+  $sqlx = "SELECT e.employee_no, e.first_name, e.middle_name, e.last_name,
+                  pr.basic_income, pr.hono_income, pr.other_income,
+                  pr.gross_income, pr.total_deductions, pr.net_income, pr.paydate
+             FROM payroll_records pr
+             JOIN employees e ON e.id = pr.employee_id";
+  if ($q !== '') { $sqlx .= " WHERE e.employee_no ILIKE ? ORDER BY pr.id DESC"; $sx = db()->prepare($sqlx); $sx->execute(['%'.$q.'%']); }
+  else           { $sqlx .= " ORDER BY pr.id DESC"; $sx = db()->query($sqlx); }
+  csv_download('yubee-payroll-' . date('Ymd-Hi') . '.csv', $sx->fetchAll(), [
+    'employee_no'      => 'Employee Number',
+    'first_name'       => 'First Name',
+    'middle_name'      => 'Middle Name',
+    'last_name'        => 'Last Name',
+    'basic_income'     => 'Basic Income',
+    'hono_income'      => 'Honorarium Income',
+    'other_income'     => 'Other Income',
+    'gross_income'     => 'Gross Income',
+    'total_deductions' => 'Total Deductions',
+    'net_income'       => 'Net Income',
+    'paydate'          => 'Paydate',
+  ]);
+}
 
 $sql = "SELECT
           pr.id              AS payroll_id,
@@ -105,12 +128,15 @@ ob_start(); ?>
       <?= count($rows) ?> payroll record<?= count($rows) === 1 ? '' : 's' ?><?php if ($q !== ''): ?> · filtered by Employee No. “<strong><?= e($q) ?></strong>” <a href="index.php?page=payroll_report" class="clear-filter">clear</a><?php endif; ?>
     </p>
   </div>
-  <form method="POST" action="index.php?page=payroll_report" class="search-form">
-    <?= csrf_field() ?>
-    <label class="search-form-label" for="payrollSearch">Employee Number</label>
-    <input id="payrollSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="10001000" autocomplete="off">
-    <button type="submit" class="btn red">SEARCH</button>
-  </form>
+  <div class="report-actions">
+    <form method="POST" action="index.php?page=payroll_report" class="search-form">
+      <?= csrf_field() ?>
+      <label class="search-form-label" for="payrollSearch">Employee Number</label>
+      <input id="payrollSearch" type="text" name="q" value="<?= e($q) ?>" placeholder="10001000" autocomplete="off">
+      <button type="submit" class="btn red">SEARCH</button>
+    </form>
+    <a class="btn-outline" href="index.php?page=payroll_report&amp;export=csv<?= $q !== '' ? '&amp;q=' . urlencode($q) : '' ?>" title="Download the current view as a CSV file">⤓ Export CSV</a>
+  </div>
 </div>
 
 <div class="data-table-wrap">
@@ -149,6 +175,7 @@ ob_start(); ?>
           <td class="muted-cell"><?= e($fmt_date($r['paydate'])) ?></td>
           <td class="actions">
             <a class="btn-icon" href="index.php?page=payroll&edit=<?= (int)$r['payroll_id'] ?>" title="Edit payroll record">✎</a>
+            <a class="btn-icon" href="index.php?page=payslip&id=<?= (int)$r['payroll_id'] ?>" target="_blank" title="Printable payslip">🧾</a>
             <button type="button" class="btn-icon btn-icon-danger" title="Delete payroll record"
                     data-confirm="Delete payroll record #<?= (int)$r['payroll_id'] ?> for <?= e(trim($r['first_name'] . ' ' . $r['last_name'])) ?> (<?= e($r['employee_no']) ?>)? Net income <?= peso($r['net_income']) ?>. This cannot be undone."
                     data-confirm-form="#form-del-payroll-<?= (int)$r['payroll_id'] ?>">🗑</button>
